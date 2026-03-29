@@ -264,7 +264,7 @@ class DancingFlowersApp:
         "O mundo precisa de mais pessoas com o teu brilho.",
         "Há flores que nascem em jardins, e há tu... que floresces em tudo.",
         "A tua presença é daquelas que aquecem sem precisar de palavras.",
-    ]
+q    ]
 
     def __init__(self):
         self.root = tk.Tk()

@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Feliz Dia das Madrinhas!</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #1a0a2e;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+
+    <script>
+    const WIDTH = 900;
+    const HEIGHT = 700;
+    const BG_COLOR = "#1a0a2e";
+    const FPS = 30;
+
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    canvas.width = WIDTH;
+    canvas.height = HEIGHT;
+
+    // --- Messages ---
+    const MESSAGES = [
+        "Que luz tão bonita que tens... iluminas tudo à tua volta.",
+        "Há pessoas que tornam o mundo mais bonito só por existirem.",
+        "A tua força inspira e a tua doçura conquista.",
+        "Tens a rara magia de fazer tudo parecer mais leve.",
+        "Quem te conhece sabe que a bondade tem rosto.",
+        "O mundo precisa de mais pessoas com o teu brilho.",
+        "Há flores que nascem em jardins, e há tu... que floresces em tudo.",
+        "A tua presença é daquelas que aquecem sem precisar de palavras.",
+    ];
+
+    let messageIndex = 0;
+    let messageTimer = 0;
+    let titleTime = 0;
+
+    // --- Music (Web Audio API) ---
+    let audioCtx = null;
+    let musicStarted = false;
+
+    const C4 = 261.63, D4 = 293.66, E4 = 329.63, F4 = 349.23;
+    const G4 = 392.00, A4 = 440.00, B4 = 493.88;
+    const C5 = 523.25, D5 = 587.33;
+
+    const melodyNotes = [
+        [C4,0.3],[E4,0.3],[G4,0.3],[C5,0.6],
+        [B4,0.3],[G4,0.3],[E4,0.3],[G4,0.6],
+        [A4,0.3],[G4,0.3],[F4,0.3],[E4,0.6],
+        [D4,0.3],[E4,0.3],[F4,0.3],[G4,0.6],
+        [E4,0.3],[G4,0.3],[A4,0.3],[C5,0.6],
+        [B4,0.3],[A4,0.3],[G4,0.3],[A4,0.6],
+        [G4,0.3],[F4,0.3],[E4,0.3],[D4,0.6],
+        [C4,0.3],[E4,0.3],[G4,0.3],[C5,0.9],
+        [0,0.3],
+        [C5,0.3],[B4,0.3],[A4,0.3],[G4,0.6],
+        [A4,0.3],[B4,0.3],[C5,0.3],[D5,0.6],
+        [C5,0.3],[B4,0.3],[A4,0.3],[G4,0.6],
+        [E4,0.3],[F4,0.3],[G4,0.3],[C5,0.9],
+        [0,0.3],
+    ];
+
+    function playMelody() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let time = audioCtx.currentTime + 0.1;
+        const tempo = 1.0;
+        const volume = 0.15;
+
+        for (const [freq, dur] of melodyNotes) {
+            const duration = dur * tempo;
+            if (freq > 0) {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = "sine";
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(0, time);
+                gain.gain.linearRampToValueAtTime(volume, time + 0.03);
+                gain.gain.setValueAtTime(volume, time + duration - 0.05);
+                gain.gain.linearRampToValueAtTime(0, time + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(time);
+                osc.stop(time + duration);
+
+                const osc2 = audioCtx.createOscillator();
+                const gain2 = audioCtx.createGain();
+                osc2.type = "sine";
+                osc2.frequency.value = freq * 2;
+                gain2.gain.setValueAtTime(0, time);
+                gain2.gain.linearRampToValueAtTime(volume * 0.3, time + 0.03);
+                gain2.gain.setValueAtTime(volume * 0.3, time + duration - 0.05);
+                gain2.gain.linearRampToValueAtTime(0, time + duration);
+                osc2.connect(gain2);
+                gain2.connect(audioCtx.destination);
+                osc2.start(time);
+                osc2.stop(time + duration);
+            }
+            time += duration;
+        }
+
+        const totalDuration = melodyNotes.reduce((s, n) => s + n[1] * tempo, 0);
+        setTimeout(() => playMelody(), totalDuration * 1000);
+    }
+
+    // Start music on first click/touch anywhere
+    function startMusic() {
+        if (!musicStarted) {
+            musicStarted = true;
+            playMelody();
+        }
+    }
+    document.addEventListener("click", startMusic, { once: true });
+    document.addEventListener("touchstart", startMusic, { once: true });
+
+    // --- Flower ---
+    class Flower {
+        constructor(x, y, size, centerColor, petalColor, speed) {
+            this.baseX = x;
+            this.baseY = y;
+            this.size = size;
+            this.centerColor = centerColor;
+            this.petalColor = petalColor;
+            this.speed = speed;
+            this.time = Math.random() * Math.PI * 2;
+        }
+
+        draw() {
+            this.time += this.speed;
+            const swayX = Math.sin(this.time) * 20;
+            const swayY = Math.cos(this.time * 0.7) * 8;
+            const x = this.baseX + swayX;
+            const y = this.baseY + swayY;
+
+            // Stem
+            ctx.strokeStyle = "#2d8a4e";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x - swayX * 0.3, y + this.size * 3);
+            ctx.stroke();
+
+            // Leaves
+            const leafY = y + this.size * 1.8;
+            const leafSway = Math.sin(this.time * 1.3) * 5;
+            for (const side of [-1, 1]) {
+                ctx.fillStyle = "#3aaf5c";
+                ctx.strokeStyle = "#2d8a4e";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.ellipse(x + side * 16 + leafSway, leafY, 17, 6, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            // Petals
+            const numPetals = 6;
+            const petalSize = this.size;
+            const bounce = Math.sin(this.time * 2) * 3;
+
+            for (let i = 0; i < numPetals; i++) {
+                const angle = (2 * Math.PI / numPetals) * i + this.time * 0.5;
+                const px = x + Math.cos(angle) * (petalSize + bounce);
+                const py = y + Math.sin(angle) * (petalSize + bounce);
+                ctx.fillStyle = this.petalColor;
+                ctx.strokeStyle = this.centerColor;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.ellipse(px, py, petalSize * 0.6, petalSize * 0.6, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            // Center
+            ctx.fillStyle = this.centerColor;
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(x, y, petalSize * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // Smiley face
+            const eyeSize = Math.max(2, petalSize * 0.08);
+            ctx.fillStyle = BG_COLOR;
+
+            // Eyes
+            ctx.beginPath();
+            ctx.arc(x - petalSize * 0.18, y - petalSize * 0.1, eyeSize, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(x + petalSize * 0.18, y - petalSize * 0.1, eyeSize, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Smile
+            ctx.strokeStyle = BG_COLOR;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x, y + petalSize * 0.05, petalSize * 0.2, 0.2, Math.PI - 0.2);
+            ctx.stroke();
+        }
+    }
+
+    // --- Sparkle ---
+    class Sparkle {
+        constructor() { this.reset(); }
+        reset() {
+            this.x = 20 + Math.random() * (WIDTH - 40);
+            this.y = 20 + Math.random() * (HEIGHT - 170);
+            this.life = 10 + Math.random() * 30;
+            this.maxLife = this.life;
+            this.size = 1 + Math.random() * 3;
+            this.color = ["#ffe066","#ff66b2","#66ffee","#ffffff","#ff9ef7"][Math.floor(Math.random()*5)];
+        }
+        draw() {
+            this.life--;
+            if (this.life <= 0) this.reset();
+            const ratio = this.life / this.maxLife;
+            const s = Math.max(0.5, this.size * ratio);
+            ctx.fillStyle = this.color;
+            ctx.globalAlpha = ratio;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, s, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+        }
+    }
+
+    // --- Floating Heart ---
+    class FloatingHeart {
+        constructor() { this.reset(); }
+        reset() {
+            this.x = 50 + Math.random() * (WIDTH - 100);
+            this.y = HEIGHT + 20;
+            this.speed = 0.8 + Math.random() * 1.7;
+            this.swaySpeed = 0.02 + Math.random() * 0.04;
+            this.swayAmount = 15 + Math.random() * 25;
+            this.time = Math.random() * Math.PI * 2;
+            this.size = 8 + Math.random() * 8;
+            this.color = ["#ff4d6d","#ff85a1","#ff4da6","#c9184a","#ff758f"][Math.floor(Math.random()*5)];
+        }
+        draw() {
+            this.time += this.swaySpeed;
+            this.y -= this.speed;
+            if (this.y < -30) this.reset();
+
+            const x = this.x + Math.sin(this.time) * this.swayAmount;
+            const y = this.y;
+            const s = this.size;
+
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            // Heart shape using bezier curves
+            ctx.moveTo(x, y + s * 0.3);
+            ctx.bezierCurveTo(x, y - s * 0.3, x - s, y - s * 0.3, x - s, y + s * 0.1);
+            ctx.bezierCurveTo(x - s, y + s * 0.6, x, y + s * 0.9, x, y + s * 1.1);
+            ctx.bezierCurveTo(x, y + s * 0.9, x + s, y + s * 0.6, x + s, y + s * 0.1);
+            ctx.bezierCurveTo(x + s, y - s * 0.3, x, y - s * 0.3, x, y + s * 0.3);
+            ctx.fill();
+        }
+    }
+
+    // --- Grass (static) ---
+    const grassBlades = [];
+    for (let i = 0; i < WIDTH; i += 6) {
+        grassBlades.push({
+            x: i,
+            dx: (Math.random() - 0.5) * 8,
+            h: 10 + Math.random() * 25,
+            color: ["#2d8a4e","#3aaf5c","#228b22"][Math.floor(Math.random()*3)]
+        });
+    }
+
+    function drawGrass() {
+        ctx.fillStyle = "#1a5e2a";
+        ctx.fillRect(0, HEIGHT - 80, WIDTH, 80);
+        for (const g of grassBlades) {
+            ctx.strokeStyle = g.color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(g.x, HEIGHT - 80);
+            ctx.lineTo(g.x + g.dx, HEIGHT - 80 - g.h);
+            ctx.stroke();
+        }
+    }
+
+    // --- Create objects ---
+    const petalColors = ["#ff6b9d","#c084fc","#fb923c","#f472b6","#a78bfa","#38bdf8","#ff6b6b","#fbbf24","#34d399"];
+    const centerColors = ["#fbbf24","#fb923c","#f472b6","#fef08a","#fde68a"];
+
+    const positions = [
+        [100,450,22],[200,420,26],[320,440,20],[440,410,28],
+        [560,430,24],[680,420,22],[800,445,25],
+        [150,480,18],[370,490,16],[600,485,19],[750,475,17],
+    ];
+
+    const flowers = positions.map(([x,y,s]) =>
+        new Flower(x, y, s,
+            centerColors[Math.floor(Math.random()*centerColors.length)],
+            petalColors[Math.floor(Math.random()*petalColors.length)],
+            0.015 + Math.random() * 0.02)
+    );
+
+    const sparkles = Array.from({length: 45}, () => new Sparkle());
+    const hearts = Array.from({length: 10}, () => new FloatingHeart());
+
+    // --- Animation ---
+    const glowColors = ["#ff6b9d", "#c084fc", "#ff85a1"];
+    const rainbow = ["#ff6b6b","#fbbf24","#34d399","#38bdf8","#a78bfa","#f472b6"];
+    const fadeColors = ["#4a2060","#6a3080","#8a40a0","#aa50c0","#c084fc"];
+
+    function animate() {
+        ctx.fillStyle = BG_COLOR;
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        titleTime += 0.05;
+
+        // Draw grass
+        drawGrass();
+
+        // Draw sparkles
+        for (const s of sparkles) s.draw();
+
+        // Draw hearts
+        for (const h of hearts) h.draw();
+
+        // Draw flowers
+        for (const f of flowers) f.draw();
+
+        // --- Title ---
+        const titleY = 55 + Math.sin(titleTime * 0.6) * 5;
+        const scale = 1.0 + Math.sin(titleTime * 0.8) * 0.02;
+        const fontSize = Math.floor(38 * scale);
+        const glowColor = glowColors[Math.floor(titleTime * 0.5) % glowColors.length];
+
+        // Shadow
+        ctx.font = `bold ${fontSize}px Helvetica, Arial, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#4a0030";
+        ctx.fillText("Feliz Dia das Madrinhas!", WIDTH / 2 + 2, titleY + 2);
+        // Title
+        ctx.fillStyle = glowColor;
+        ctx.fillText("Feliz Dia das Madrinhas!", WIDTH / 2, titleY);
+
+        // --- Dancing subtitle ---
+        const subtitle = "Vamos celebrar!";
+        const subY = 105;
+        const startX = WIDTH / 2 - subtitle.length * 7;
+        ctx.font = "bold 16px Helvetica, Arial, sans-serif";
+        ctx.textAlign = "left";
+        for (let i = 0; i < subtitle.length; i++) {
+            const charY = subY + Math.sin(titleTime * 1.2 + i * 0.4) * 4;
+            ctx.fillStyle = rainbow[i % rainbow.length];
+            ctx.fillText(subtitle[i], startX + i * 14, charY);
+        }
+
+        // --- Rotating messages ---
+        messageTimer++;
+        if (messageTimer >= FPS * 15) {
+            messageTimer = 0;
+            messageIndex = (messageIndex + 1) % MESSAGES.length;
+        }
+
+        const msg = MESSAGES[messageIndex];
+        const msgY = 148;
+        const fade = Math.min(1.0, Math.min(messageTimer, FPS * 15 - messageTimer) / (FPS * 2.0));
+        const colorIdx = Math.min(Math.floor(fade * (fadeColors.length - 1)), fadeColors.length - 1);
+
+        ctx.font = "italic 15px Helvetica, Arial, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#2a0040";
+        ctx.fillText(msg, WIDTH / 2 + 1, msgY + 1);
+        ctx.fillStyle = fadeColors[colorIdx];
+        ctx.fillText(msg, WIDTH / 2, msgY);
+
+        // Decorative line
+        const lineW = 200 + Math.sin(titleTime * 1.5) * 30;
+        ctx.strokeStyle = "#c084fc";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(WIDTH / 2 - lineW, 168);
+        ctx.lineTo(WIDTH / 2 + lineW, 168);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // --- Footer ---
+        ctx.font = "10px Helvetica, Arial, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#8a7aaa";
+        ctx.fillText("Feito por: Tania Guedes", WIDTH / 2, HEIGHT - 12);
+
+        requestAnimationFrame(animate);
+    }
+
+    animate();
+    </script>
+</body>
+</html>
