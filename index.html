@@ -6,30 +6,42 @@
     <title>Feliz Dia das Madrinhas!</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
+        html, body {
             background: #1a0a2e;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 100vh;
+            width: 100%;
+            height: 100%;
             overflow: hidden;
         }
-        canvas { display: block; }
+        canvas { display: block; width: 100vw; height: 100vh; }
     </style>
 </head>
 <body>
     <canvas id="canvas"></canvas>
 
     <script>
-    const WIDTH = 900;
-    const HEIGHT = 700;
     const BG_COLOR = "#1a0a2e";
     const FPS = 30;
 
     const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d");
-    canvas.width = WIDTH;
-    canvas.height = HEIGHT;
+
+    // Base design dimensions (original layout)
+    const BASE_W = 900;
+    const BASE_H = 700;
+
+    let WIDTH, HEIGHT, SCALE;
+
+    function resizeCanvas() {
+        const dpr = window.devicePixelRatio || 1;
+        WIDTH = window.innerWidth;
+        HEIGHT = window.innerHeight;
+        SCALE = Math.min(WIDTH / BASE_W, HEIGHT / BASE_H);
+        canvas.width = WIDTH * dpr;
+        canvas.height = HEIGHT * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
 
     // --- Messages ---
     const MESSAGES = [
@@ -138,8 +150,8 @@
 
         draw() {
             this.time += this.speed;
-            const swayX = Math.sin(this.time) * 20;
-            const swayY = Math.cos(this.time * 0.7) * 8;
+            const swayX = Math.sin(this.time) * (15 * SCALE);
+            const swayY = Math.cos(this.time * 0.7) * (6 * SCALE);
             const x = this.baseX + swayX;
             const y = this.baseY + swayY;
 
@@ -159,7 +171,7 @@
                 ctx.strokeStyle = "#2d8a4e";
                 ctx.lineWidth = 1;
                 ctx.beginPath();
-                ctx.ellipse(x + side * 16 + leafSway, leafY, 17, 6, 0, 0, Math.PI * 2);
+                ctx.ellipse(x + side * this.size * 0.7 + leafSway, leafY, this.size * 0.75, this.size * 0.25, 0, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.stroke();
             }
@@ -217,7 +229,7 @@
         constructor() { this.reset(); }
         reset() {
             this.x = 20 + Math.random() * (WIDTH - 40);
-            this.y = 20 + Math.random() * (HEIGHT - 170);
+            this.y = 20 + Math.random() * (HEIGHT - 120);
             this.life = 10 + Math.random() * 30;
             this.maxLife = this.life;
             this.size = 1 + Math.random() * 3;
@@ -271,26 +283,32 @@
         }
     }
 
-    // --- Grass (static) ---
-    const grassBlades = [];
-    for (let i = 0; i < WIDTH; i += 6) {
-        grassBlades.push({
-            x: i,
-            dx: (Math.random() - 0.5) * 8,
-            h: 10 + Math.random() * 25,
-            color: ["#2d8a4e","#3aaf5c","#228b22"][Math.floor(Math.random()*3)]
-        });
+    // --- Grass (dynamic) ---
+    function generateGrass() {
+        const blades = [];
+        for (let i = 0; i < WIDTH; i += 6) {
+            blades.push({
+                x: i,
+                dx: (Math.random() - 0.5) * 8,
+                h: 10 + Math.random() * 25,
+                color: ["#2d8a4e","#3aaf5c","#228b22"][Math.floor(Math.random()*3)]
+            });
+        }
+        return blades;
     }
+    let grassBlades = generateGrass();
+    window.addEventListener("resize", () => { grassBlades = generateGrass(); });
 
     function drawGrass() {
+        const grassH = 80 * SCALE;
         ctx.fillStyle = "#1a5e2a";
-        ctx.fillRect(0, HEIGHT - 80, WIDTH, 80);
+        ctx.fillRect(0, HEIGHT - grassH, WIDTH, grassH);
         for (const g of grassBlades) {
             ctx.strokeStyle = g.color;
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.moveTo(g.x, HEIGHT - 80);
-            ctx.lineTo(g.x + g.dx, HEIGHT - 80 - g.h);
+            ctx.moveTo(g.x, HEIGHT - grassH);
+            ctx.lineTo(g.x + g.dx, HEIGHT - grassH - g.h);
             ctx.stroke();
         }
     }
@@ -299,18 +317,24 @@
     const petalColors = ["#ff6b9d","#c084fc","#fb923c","#f472b6","#a78bfa","#38bdf8","#ff6b6b","#fbbf24","#34d399"];
     const centerColors = ["#fbbf24","#fb923c","#f472b6","#fef08a","#fde68a"];
 
-    const positions = [
-        [100,450,22],[200,420,26],[320,440,20],[440,410,28],
-        [560,430,24],[680,420,22],[800,445,25],
-        [150,480,18],[370,490,16],[600,485,19],[750,475,17],
+    // Positions as fractions of WIDTH/HEIGHT: [xFrac, yFrac, size]
+    const positionsFrac = [
+        [0.11,0.64,22],[0.22,0.60,26],[0.36,0.63,20],[0.49,0.59,28],
+        [0.62,0.61,24],[0.76,0.60,22],[0.89,0.64,25],
+        [0.17,0.69,18],[0.41,0.70,16],[0.67,0.69,19],[0.83,0.68,17],
     ];
 
-    const flowers = positions.map(([x,y,s]) =>
-        new Flower(x, y, s,
-            centerColors[Math.floor(Math.random()*centerColors.length)],
-            petalColors[Math.floor(Math.random()*petalColors.length)],
-            0.015 + Math.random() * 0.02)
-    );
+    let flowers = [];
+    function createFlowers() {
+        flowers = positionsFrac.map(([xf, yf, s]) =>
+            new Flower(xf * WIDTH, yf * HEIGHT, s * SCALE,
+                centerColors[Math.floor(Math.random()*centerColors.length)],
+                petalColors[Math.floor(Math.random()*petalColors.length)],
+                0.015 + Math.random() * 0.02)
+        );
+    }
+    createFlowers();
+    window.addEventListener("resize", createFlowers);
 
     const sparkles = Array.from({length: 45}, () => new Sparkle());
     const hearts = Array.from({length: 10}, () => new FloatingHeart());
@@ -338,31 +362,45 @@
         // Draw flowers
         for (const f of flowers) f.draw();
 
+        // --- Helper: find max font size that fits within maxWidth ---
+        function fitFontSize(text, fontStyle, maxSize, maxWidth) {
+            let size = maxSize;
+            while (size > 8) {
+                ctx.font = `${fontStyle} ${size}px Helvetica, Arial, sans-serif`;
+                if (ctx.measureText(text).width <= maxWidth) return size;
+                size -= 1;
+            }
+            return size;
+        }
+
         // --- Title ---
-        const titleY = 55 + Math.sin(titleTime * 0.6) * 5;
-        const scale = 1.0 + Math.sin(titleTime * 0.8) * 0.02;
-        const fontSize = Math.floor(38 * scale);
+        const titleText = "Feliz Dia das Madrinhas!";
+        const maxTitleSize = fitFontSize(titleText, "bold", 48, WIDTH * 0.92);
+        const titlePulse = 1.0 + Math.sin(titleTime * 0.8) * 0.02;
+        const titleSize = Math.floor(maxTitleSize * titlePulse);
+        const titleY = titleSize * 1.5 + Math.sin(titleTime * 0.6) * 5;
         const glowColor = glowColors[Math.floor(titleTime * 0.5) % glowColors.length];
 
-        // Shadow
-        ctx.font = `bold ${fontSize}px Helvetica, Arial, sans-serif`;
+        ctx.font = `bold ${titleSize}px Helvetica, Arial, sans-serif`;
         ctx.textAlign = "center";
         ctx.fillStyle = "#4a0030";
-        ctx.fillText("Feliz Dia das Madrinhas!", WIDTH / 2 + 2, titleY + 2);
-        // Title
+        ctx.fillText(titleText, WIDTH / 2 + 2, titleY + 2);
         ctx.fillStyle = glowColor;
-        ctx.fillText("Feliz Dia das Madrinhas!", WIDTH / 2, titleY);
+        ctx.fillText(titleText, WIDTH / 2, titleY);
 
         // --- Dancing subtitle ---
         const subtitle = "Vamos celebrar!";
-        const subY = 105;
-        const startX = WIDTH / 2 - subtitle.length * 7;
-        ctx.font = "bold 16px Helvetica, Arial, sans-serif";
+        const subFontSize = Math.max(16, Math.floor(maxTitleSize * 0.5));
+        const charSpacing = subFontSize * 0.85;
+        const totalSubWidth = subtitle.length * charSpacing;
+        const subY = titleY + titleSize * 1.0;
+        const startX = WIDTH / 2 - totalSubWidth / 2;
+        ctx.font = `bold ${subFontSize}px Helvetica, Arial, sans-serif`;
         ctx.textAlign = "left";
         for (let i = 0; i < subtitle.length; i++) {
             const charY = subY + Math.sin(titleTime * 1.2 + i * 0.4) * 4;
             ctx.fillStyle = rainbow[i % rainbow.length];
-            ctx.fillText(subtitle[i], startX + i * 14, charY);
+            ctx.fillText(subtitle[i], startX + i * charSpacing, charY);
         }
 
         // --- Rotating messages ---
@@ -373,11 +411,12 @@
         }
 
         const msg = MESSAGES[messageIndex];
-        const msgY = 148;
+        const msgFontSize = fitFontSize(msg, "italic", Math.max(18, Math.floor(maxTitleSize * 0.45)), WIDTH * 0.9);
+        const msgY = subY + subFontSize * 1.8;
         const fade = Math.min(1.0, Math.min(messageTimer, FPS * 15 - messageTimer) / (FPS * 2.0));
         const colorIdx = Math.min(Math.floor(fade * (fadeColors.length - 1)), fadeColors.length - 1);
 
-        ctx.font = "italic 15px Helvetica, Arial, sans-serif";
+        ctx.font = `italic ${msgFontSize}px Helvetica, Arial, sans-serif`;
         ctx.textAlign = "center";
         ctx.fillStyle = "#2a0040";
         ctx.fillText(msg, WIDTH / 2 + 1, msgY + 1);
@@ -385,21 +424,23 @@
         ctx.fillText(msg, WIDTH / 2, msgY);
 
         // Decorative line
-        const lineW = 200 + Math.sin(titleTime * 1.5) * 30;
+        const lineW = Math.min(WIDTH * 0.4, 200) + Math.sin(titleTime * 1.5) * 20;
+        const lineY = msgY + msgFontSize * 0.8;
         ctx.strokeStyle = "#c084fc";
         ctx.lineWidth = 1;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
-        ctx.moveTo(WIDTH / 2 - lineW, 168);
-        ctx.lineTo(WIDTH / 2 + lineW, 168);
+        ctx.moveTo(WIDTH / 2 - lineW, lineY);
+        ctx.lineTo(WIDTH / 2 + lineW, lineY);
         ctx.stroke();
         ctx.setLineDash([]);
 
         // --- Footer ---
-        ctx.font = "10px Helvetica, Arial, sans-serif";
+        const footerSize = Math.max(11, Math.floor(maxTitleSize * 0.3));
+        ctx.font = `${footerSize}px Helvetica, Arial, sans-serif`;
         ctx.textAlign = "center";
         ctx.fillStyle = "#8a7aaa";
-        ctx.fillText("Feito por: Tania Guedes", WIDTH / 2, HEIGHT - 12);
+        ctx.fillText("Feito por: Tania Guedes\u{1F496}", WIDTH / 2, HEIGHT - footerSize);
 
         requestAnimationFrame(animate);
     }
